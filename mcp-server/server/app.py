@@ -76,6 +76,20 @@ async def serve_index_script():
     return FileResponse(STATIC_DIR / "index.js", media_type="text/javascript")
 
 
+@app.get("/tools", include_in_schema=False)
+async def serve_tools():
+    """Return the list of tools registered on the MCP server (for the web UI)."""
+    tools = await mcp_server.list_tools()
+    return [
+        {
+            "name": tool.name,
+            "description": (tool.description or "").strip(),
+            "input_schema": tool.parameters or {},
+        }
+        for tool in tools
+    ]
+
+
 # Create the final application by combining MCP routes with custom API routes
 # This is the application that uvicorn will serve
 combined_app = FastAPI(
