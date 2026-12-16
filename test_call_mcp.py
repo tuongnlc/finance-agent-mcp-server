@@ -29,8 +29,8 @@ async def main() -> None:
             result = await session.list_tools()
             print("Tools:", [tool.name for tool in result.tools])
 
-            result = await session.call_tool("health", arguments={})
-            print("health ->", result)
+            result = await session.call_tool("business_financial_v1", arguments={"question": "Doanh thu cua HPG?"})
+            print("business_financial_v1 ->", result)
 
 
 if __name__ == "__main__":

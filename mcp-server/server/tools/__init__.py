@@ -14,7 +14,7 @@ Each tool should:
 - Handle errors gracefully
 """
 
-from server.tools import get_current_user, health
+from server.tools import business_financial_v1, get_current_user, health
 
 
 def load_tools(mcp_server):
@@ -38,6 +38,7 @@ def load_tools(mcp_server):
     """
     health.register(mcp_server)
     get_current_user.register(mcp_server)
+    business_financial_v1.register(mcp_server)
 
     """
     TODO: Add more tools as necessary

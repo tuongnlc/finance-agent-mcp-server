@@ -325,6 +325,19 @@ wheels = [
 ]
 
 [[package]]
+name = "databricks"
+version = "1.31.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/de/c6ad3c91259db9e6c8cbe8f095b1bb530cc6144a2286045bac275a8eb536/databricks-1.31.0-py3-none-macosx_13_0_arm64.whl", hash = "sha256:a76b65993593bbe62f0255132cf6b05bbb37366e92e69ea4090bcbad7074b517", size = 20052624, upload-time = "2026-12-10T09:53:00.291Z" },
+    { url = "https://files.pythonhosted.org/packages/12/96/2e8affea915abfe964b3a352cac47b9b58241476fc6faa449f5c957868f9/databricks-1.31.0-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:76903e65c7438fc9503645ba8a0ec08761cff5dcdf7eac3da6dcdc025315f38b", size = 21474289, upload-time = "2026-12-10T09:53:02.962Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/65/2493e091f45ab6a7ee62d2dea25b88241d676560ac0c4bd5b643a3a7c19c/databricks-1.31.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:d2413a403532d3f358d26c0bb82adab74e69623001b58efa32d40d819365aad7", size = 19167825, upload-time = "2026-12-10T09:53:05.576Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/1c/efcbe9e36e13c74848d00430e29d5b02a1f43af6746c1884e184e1704ce5/databricks-1.31.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:685a2d3fbc152e5d04268319b0a3712a635808b71be183aa73a92ff573093f7c", size = 21084800, upload-time = "2026-12-10T09:53:08.187Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/a6/db6b4c20932e9358bd96f496f4b8643edfde471d0a01b47ce39274bd83b3/databricks-1.31.0-py3-none-win_amd64.whl", hash = "sha256:822fb2c031b8c3094bad457096672984b74f458004ad0c2361109b07edc9a27f", size = 21213737, upload-time = "2026-12-10T09:53:10.78Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/b2/f43b9d61549dd6601e0f4524720264e15346f24081abec5f4f12a2dee5ba/databricks-1.31.0-py3-none-win_arm64.whl", hash = "sha256:aa3ee9f063e14e4af85b5d6c147c25b76e8ce32bb642d93f6c00268b3115545c", size = 19062402, upload-time = "2026-12-10T09:53:13.323Z" },
+]
+
+[[package]]
 name = "dnspython"
 version = "2.9.2"
 source = { registry = "https://pypi.org/simple" }
@@ -441,11 +454,15 @@ name = "finance-agent-mcp-server"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "databricks" },
     { name = "fastmcp" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "fastmcp", specifier = ">=4.2.10" }]
+requires-dist = [
+    { name = "databricks", specifier = ">=1.31.0" },
+    { name = "fastmcp", specifier = ">=4.2.10" },
+]
 
 [[package]]
 name = "griffelib"
