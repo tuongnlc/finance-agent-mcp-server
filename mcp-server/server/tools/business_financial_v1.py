@@ -49,7 +49,9 @@ def ask_genie(question: str, conversation_id: str | None = None) -> str:
     Nếu Genie trả về trạng thái ``FAILED``, raise ``RuntimeError`` kèm chi tiết
     lỗi thật (``message.error``) thay vì để ``OperationFailed`` chung chung.
     """
-    client = utils.get_workspace_client()
+    # Gọi Genie dưới danh nghĩa user (token user được forward qua header khi
+    # chạy trên Databricks App; chạy local thì dùng auth mặc định của user).
+    client = utils.get_user_authenticated_workspace_client()
     agent_id = _agent_id()
 
     # 1. Tạo conversation mới hoặc gửi follow-up vào conversation cũ.
