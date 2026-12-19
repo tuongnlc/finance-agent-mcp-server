@@ -20,7 +20,7 @@ from databricks.vector_search.client import VectorSearchClient
 
 # Endpoint + index Databricks Vector Search.
 ENDPOINT = "finance_agent"
-INDEX_NAME = "market_news_datamart.newspaper.topic_tagging"
+INDEX_NAME = "market_news_datamart.newspaper.news_ai_search"
 
 # Biến môi trường chứa thông tin xác thực service principal.
 HOST_ENV = "DATABRICKS_HOST"
@@ -30,9 +30,11 @@ CLIENT_SECRET_ENV = "DATABRICKS_CLIENT_SECRET"
 DEFAULT_NUM_RESULTS = 5
 DEFAULT_COLUMNS = [
     "newspaper_url",
-    "funds_mention",
+    "newspaper_summary",
+    "publish_date",
     "stocks_mention",
     "person_mention",
+    "funds_mention",    
 ]
 
 
