@@ -19,6 +19,8 @@ dependencies = [
     "pydantic>=2",
     "fastmcp>=2.12.5",
     "python-dotenv>=1.2.4",
+    "databricks-vectorsearch>=0.82",
+    "litellm>=1.114.1",
 ]
 
 [dependency-groups]
