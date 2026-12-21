@@ -121,20 +121,37 @@ class MlflowTracingMiddleware(Middleware):
     """
 
     async def on_call_tool(self, context, call_next):
+        headers = _incoming_headers(context)
+        traceparent = headers.get("traceparent")
+        # In traceparent nhận được để chẩn đoán distributed tracing. Chỉ log
+        # traceparent + số header, KHÔNG log token xác thực. Dùng warning để
+        # chắc chắn hiện ra dù root logger đang ở mức WARNING.
+        _logger.warning(
+            "[MLflow tracing] tool=%s traceparent=%r headers=%d configured=%s",
+            context.message.name,
+            traceparent,
+            len(headers),
+            _configured,
+        )
+
         # Tracing chưa cấu hình được (ví dụ init thất bại) -> không tạo span,
         # tránh lỗi log ở mỗi lời gọi tool.
         if not _configured:
             return await call_next(context)
 
-        headers = _incoming_headers(context)
         parent = (
             set_tracing_context_from_http_request_headers(headers)
-            if "traceparent" in headers
+            if traceparent
             else nullcontext()
         )
         with parent, mlflow.start_span(
             name=f"tool:{context.message.name}", span_type="TOOL"
         ) as span:
+            _logger.warning(
+                "[MLflow tracing] đã tạo span=%s trace_id=%s",
+                span.name,
+                span.trace_id,
+            )
             span.set_inputs(context.message.arguments or {})
             try:
                 result = await call_next(context)
