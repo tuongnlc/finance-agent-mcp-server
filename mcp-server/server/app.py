@@ -15,6 +15,7 @@ AI assistants and other clients. FastMCP makes it easy to expose these tools
 over HTTP using the MCP protocol standard.
 """
 
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -23,9 +24,27 @@ from fastmcp import FastMCP
 
 from .security import SecurityMiddleware
 from .tools import load_tools
+from .tracing import MlflowTracingMiddleware, setup_tracing
 from .utils import header_store
 
+logger = logging.getLogger(__name__)
+
 mcp_server = FastMCP(name="custom-mcp-server")
+
+# Bật MLflow tracing một lần lúc khởi động (idempotent). Lỗi cấu hình tracing
+# (ví dụ thiếu quyền Databricks khi chạy local) chỉ ghi cảnh báo, không làm
+# sập server. setup_tracing() phải chạy TRƯỚC khi có span nào được tạo.
+try:
+    setup_tracing()
+except Exception:
+    logger.warning(
+        "Không khởi tạo được MLflow tracing; server tiếp tục chạy không có tracing",
+        exc_info=True,
+    )
+
+# Ghi mỗi lời gọi tool thành một span MLflow, nối vào trace của process gọi
+# (distributed tracing qua header traceparent). Xem server/tracing.py.
+mcp_server.add_middleware(MlflowTracingMiddleware())
 
 STATIC_DIR = Path(__file__).parent / "../static"
 
