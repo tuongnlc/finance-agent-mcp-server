@@ -171,12 +171,15 @@ class MlflowTracingMiddleware(Middleware):
 
     async def on_call_tool(self, context, call_next):
         headers = _incoming_headers(context)
-        # Chỉ in header liên quan trace để đối chiếu với agent.
+        # Chỉ in header liên quan trace để đối chiếu với agent (dùng `in` để bắt
+        # cả `x-databricks-original-traceparent`, không chỉ key bắt đầu bằng
+        # "trace").
         print(
             "MCP HTTP header traceparent ->",
-            {k: v for k, v in headers.items() if k.startswith("trace")},
+            {k: v for k, v in headers.items() if "trace" in k},
         )
         agent_trace_headers = _meta_trace_headers(context)
+        # In nguyên văn traceparent agent gửi để đối chiếu trực tiếp với dòng trên.
         print("MCP JSON-RPC _meta ->", agent_trace_headers)
 
         # Proxy Databricks Apps (nephos) ghi đè `traceparent` bằng span của chính
@@ -187,14 +190,6 @@ class MlflowTracingMiddleware(Middleware):
         traceparent = (
             headers.get("x-databricks-original-traceparent")
             or headers.get("traceparent")
-        )
-        print(
-            "MCP traceparent match -> code=%r agent=%r khop=%s"
-            % (
-                traceparent,
-                agent_trace_headers.get("traceparent"),
-                traceparent == agent_trace_headers.get("traceparent"),
-            )
         )
         if traceparent:
             headers = {**headers, "traceparent": traceparent}
