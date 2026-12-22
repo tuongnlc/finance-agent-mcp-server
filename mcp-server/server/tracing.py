@@ -123,24 +123,23 @@ def _incoming_headers(context: Any) -> dict[str, str]:
     return {str(key).lower(): str(value) for key, value in headers.items()}
 
 
-def _meta_trace_headers(context: Any) -> dict[str, Any]:
-    """Header trace mà agent gửi trong JSON-RPC ``_meta`` của lời gọi tool.
+def _request_meta(context: Any) -> Any:
+    """``_meta`` gốc mà agent gửi trong JSON-RPC request, in nguyên văn để debug.
 
-    MCP client gửi ``traceparent`` song song ở cả HTTP header và ``_meta``; đọc
-    ``_meta`` để có bản gốc của agent phòng khi header bị proxy viết lại.
+    FastMCP dựng lại ``context.message`` chỉ với ``name``/``arguments`` nên
+    ``_meta`` KHÔNG còn ở ``context.message.meta``; ``_meta`` gốc nằm ở
+    ``context.fastmcp_context.request_context.meta``.
     """
-    meta = getattr(context.message, "meta", None)
+    meta = getattr(
+        getattr(getattr(context, "fastmcp_context", None), "request_context", None),
+        "meta",
+        None,
+    )
     if meta is None:
-        return {}
-    if isinstance(meta, dict):
-        data = meta
-    elif hasattr(meta, "model_dump"):
-        data = meta.model_dump(exclude_none=True)
-    else:
-        data = {}
-    return {
-        str(key): value for key, value in data.items() if str(key).startswith("trace")
-    }
+        meta = getattr(context.message, "meta", None)
+    if hasattr(meta, "model_dump"):
+        return meta.model_dump(exclude_none=True)
+    return meta
 
 
 def _tool_outputs(result: Any) -> Any:
@@ -178,9 +177,9 @@ class MlflowTracingMiddleware(Middleware):
             "MCP HTTP header traceparent ->",
             {k: v for k, v in headers.items() if "trace" in k},
         )
-        agent_trace_headers = _meta_trace_headers(context)
-        # In nguyên văn traceparent agent gửi để đối chiếu trực tiếp với dòng trên.
-        print("MCP JSON-RPC _meta ->", agent_trace_headers)
+        # In nguyên văn `_meta` agent gửi (không lọc) để biết client có gửi
+        # traceparent qua kênh JSON-RPC hay không.
+        print("MCP JSON-RPC _meta (raw) ->", _request_meta(context))
 
         # Proxy Databricks Apps (nephos) ghi đè `traceparent` bằng span của chính
         # nó và lưu bản gốc của agent vào `x-databricks-original-traceparent`.
