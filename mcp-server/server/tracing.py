@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from contextlib import nullcontext
 from typing import Any
 
@@ -26,6 +27,26 @@ from mlflow.tracing import set_tracing_context_from_http_request_headers
 from server.utils import header_store
 
 _logger = logging.getLogger(__name__)
+
+
+def _ensure_debug_logging() -> None:
+    """Đảm bảo log của module này LUÔN in ra, không phụ thuộc cấu hình bên ngoài.
+
+    Uvicorn/FastMCP có thể để root logger không có handler hoặc level cao hơn
+    WARNING, khiến ``_logger.warning`` bị nuốt. Gắn thẳng handler + level vào
+    logger này để log debug luôn hiện trên stderr.
+    """
+    _logger.setLevel(logging.WARNING)
+    _logger.propagate = False
+    if not any(isinstance(h, logging.StreamHandler) for h in _logger.handlers):
+        handler = logging.StreamHandler(sys.stderr)
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+        )
+        _logger.addHandler(handler)
+
+
+_ensure_debug_logging()
 
 # Mặc định dùng chung hạ tầng tracing với frontend; override bằng biến môi trường.
 DEFAULT_TRACKING_URI = "databricks"
@@ -66,7 +87,7 @@ def setup_tracing() -> None:
     if warehouse_id:
         os.environ["MLFLOW_TRACING_SQL_WAREHOUSE_ID"] = warehouse_id
 
-    mlflow.set_experiment(
+    experiment = mlflow.set_experiment(
         experiment_name=_setting("MLFLOW_TRACING_EXPERIMENT", DEFAULT_EXPERIMENT_NAME),
         trace_location=UnityCatalog(
             catalog_name=_setting("MLFLOW_TRACING_UC_CATALOG", DEFAULT_UC_CATALOG),
@@ -76,22 +97,52 @@ def setup_tracing() -> None:
             ),
         ),
     )
+    # In experiment thực tế server resolve được để đối chiếu với phía agent: hai
+    # bên PHẢI trỏ cùng experiment + cùng UC destination thì trace mới merge.
+    _logger.warning(
+        "[MLflow tracing] experiment=%s id=%s tracking_uri=%s",
+        experiment.name,
+        experiment.experiment_id,
+        mlflow.get_tracking_uri(),
+    )
     _configured = True
 
 
-def _incoming_headers(context: Any) -> dict[str, str]:
-    """Header của request MCP hiện tại (key lowercase) để dò ``traceparent``.
+def _incoming_headers(context: Any) -> tuple[dict[str, str], str]:
+    """Header của request MCP hiện tại (key lowercase) + nguồn lấy được.
 
     Ưu tiên header đã được middleware ``capture_headers`` lưu vào
-    ``header_store``; nếu trống thì đọc thẳng từ request của FastMCP.
+    ``header_store``; nếu trống thì đọc thẳng từ request của FastMCP. Trả thêm
+    nguồn (``header_store`` / ``fastmcp_request`` / ``none``) để debug nối trace.
     """
-    headers = header_store.get({}) or {}
-    if not headers:
+    stored = header_store.get({}) or {}
+    if stored:
+        raw, source = stored, "header_store"
+    else:
+        raw, source = {}, "none"
         request = getattr(
             getattr(context, "fastmcp_context", None), "request_context", None
         )
-        headers = getattr(getattr(request, "request", None), "headers", None) or {}
-    return {str(key).lower(): str(value) for key, value in headers.items()}
+        request_headers = getattr(getattr(request, "request", None), "headers", None)
+        if request_headers:
+            raw, source = request_headers, "fastmcp_request"
+    return {str(key).lower(): str(value) for key, value in raw.items()}, source
+
+
+def _describe_traceparent(traceparent: str | None) -> dict[str, Any]:
+    """Tách ``traceparent`` W3C (``version-trace_id-parent_id-flags``) để log."""
+    if not traceparent:
+        return {"present": False}
+    parts = traceparent.split("-")
+    return {
+        "present": True,
+        "valid": len(parts) == 4,
+        "fields": len(parts),
+        "version": parts[0],
+        "trace_id": parts[1] if len(parts) > 1 else None,
+        "parent_id": parts[2] if len(parts) > 2 else None,
+        "flags": parts[3] if len(parts) > 3 else None,
+    }
 
 
 def _tool_outputs(result: Any) -> Any:
@@ -121,17 +172,24 @@ class MlflowTracingMiddleware(Middleware):
     """
 
     async def on_call_tool(self, context, call_next):
-        headers = _incoming_headers(context)
+        headers, source = _incoming_headers(context)
         traceparent = headers.get("traceparent")
-        # In traceparent nhận được để chẩn đoán distributed tracing. Chỉ log
-        # traceparent + số header, KHÔNG log token xác thực. Dùng warning để
-        # chắc chắn hiện ra dù root logger đang ở mức WARNING.
+        info = _describe_traceparent(traceparent)
+        # span_id mà traceparent yêu cầu span mới phải làm con (field thứ 3).
+        expected_parent = info.get("parent_id")
+        # Log toàn bộ header (giá trị THÔ, không che) + traceparent tách field để
+        # debug nối span. Dùng warning để chắc chắn hiện ra dù root logger đang ở
+        # mức WARNING.
         _logger.warning(
-            "[MLflow tracing] tool=%s traceparent=%r headers=%d configured=%s",
+            "[MLflow tracing][debug] tool=%s configured=%s headers_source=%s "
+            "header_count=%d headers=%s traceparent=%r parsed=%s",
             context.message.name,
-            traceparent,
-            len(headers),
             _configured,
+            source,
+            len(headers),
+            headers,
+            traceparent,
+            info,
         )
 
         # Tracing chưa cấu hình được (ví dụ init thất bại) -> không tạo span,
@@ -147,11 +205,35 @@ class MlflowTracingMiddleware(Middleware):
         with parent, mlflow.start_span(
             name=f"tool:{context.message.name}", span_type="TOOL"
         ) as span:
-            _logger.warning(
-                "[MLflow tracing] đã tạo span=%s trace_id=%s",
-                span.name,
-                span.trace_id,
+            span_trace_id = str(span.trace_id)
+            span_parent_id = str(span.parent_id) if span.parent_id else None
+            # Đối chiếu trực tiếp span vừa tạo với traceparent để biết nối được
+            # hay không (traceparent dùng hex lowercase, so sánh không phân biệt
+            # hoa/thường).
+            trace_matched = (
+                span_trace_id.lower() == str(info["trace_id"]).lower()
+                if info.get("trace_id")
+                else None
             )
+            parent_matched = (
+                span_parent_id.lower() == str(expected_parent).lower()
+                if span_parent_id and expected_parent
+                else None
+            )
+            _logger.warning(
+                "[MLflow tracing][debug] span=%s trace_id=%s parent_id=%s | "
+                "traceparent.trace_id=%s traceparent.parent_id=%s | "
+                "trace_id_match=%s parent_match=%s -> %s",
+                span.name,
+                span_trace_id,
+                span_parent_id,
+                info.get("trace_id"),
+                expected_parent,
+                trace_matched,
+                parent_matched,
+                "NOI DUOC" if trace_matched and parent_matched else "KHONG NOI",
+            )
+
             span.set_inputs(context.message.arguments or {})
             try:
                 result = await call_next(context)
