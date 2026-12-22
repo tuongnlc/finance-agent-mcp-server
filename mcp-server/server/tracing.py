@@ -173,7 +173,17 @@ class MlflowTracingMiddleware(Middleware):
 
     async def on_call_tool(self, context, call_next):
         headers, source = _incoming_headers(context)
-        traceparent = headers.get("traceparent")
+        # Proxy Databricks Apps (nephos) ghi đè `traceparent` bằng span của chính
+        # nó và lưu bản gốc của agent vào `x-databricks-original-traceparent`.
+        # Ưu tiên bản gốc để span tool treo đúng dưới span agent; ghi đè lại vào
+        # dict vì `set_tracing_context_from_http_request_headers` tự đọc key
+        # `traceparent` bên trong headers.
+        traceparent = (
+            headers.get("x-databricks-original-traceparent")
+            or headers.get("traceparent")
+        )
+        if traceparent:
+            headers = {**headers, "traceparent": traceparent}
         info = _describe_traceparent(traceparent)
         # span_id mà traceparent yêu cầu span mới phải làm con (field thứ 3).
         expected_parent = info.get("parent_id")
