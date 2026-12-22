@@ -23,9 +23,19 @@ from fastmcp import FastMCP
 
 from .security import SecurityMiddleware
 from .tools import load_tools
+from .tracing import MlflowTracingMiddleware, setup_tracing
 from .utils import header_store
 
 mcp_server = FastMCP(name="custom-mcp-server")
+
+# MLflow tracing là BẮT BUỘC: nếu không khởi tạo được thì dừng app ngay lập tức
+# (fail fast) thay vì chạy không có trace. setup_tracing() phải chạy TRƯỚC khi có
+# span nào được tạo.
+setup_tracing()
+
+# Ghi mỗi lời gọi tool thành một span MLflow, nối vào trace của process gọi
+# (distributed tracing qua header traceparent). Xem server/tracing.py.
+mcp_server.add_middleware(MlflowTracingMiddleware())
 
 STATIC_DIR = Path(__file__).parent / "../static"
 

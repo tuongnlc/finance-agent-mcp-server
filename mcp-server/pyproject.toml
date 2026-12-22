@@ -21,6 +21,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "databricks-vectorsearch>=0.82",
     "litellm>=1.114.1",
+    "mlflow>=3.18.1",
 ]
 
 [dependency-groups]
