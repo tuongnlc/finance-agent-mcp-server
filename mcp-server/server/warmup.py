@@ -10,9 +10,11 @@ lỗi credential lộ ra muộn ở request đầu tiên.
 
 from __future__ import annotations
 
+from server import utils
 from server.integrations import vector_search
 
 
 def warm_up() -> None:
-    """Nạp sẵn Vector Search: OAuth service principal + control-plane call."""
-    vector_search.warm_up()
+    """Nạp sẵn WorkspaceClient (authen service principal) + Vector Search."""
+    utils.get_workspace_client() # Warm up for business financial tool 
+    vector_search.warm_up() # Warm up for business news tool
