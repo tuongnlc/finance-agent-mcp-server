@@ -17,7 +17,6 @@ Each tool should:
 from server.tools import (
     business_financial_v1,
     business_news_v1,
-    get_current_user,
     health,
 )
 
@@ -42,7 +41,6 @@ def load_tools(mcp_server):
         my_tool.register(mcp_server)
     """
     health.register(mcp_server)
-    get_current_user.register(mcp_server)
     business_financial_v1.register(mcp_server)
     business_news_v1.register(mcp_server)
 

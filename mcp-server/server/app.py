@@ -15,6 +15,7 @@ AI assistants and other clients. FastMCP makes it easy to expose these tools
 over HTTP using the MCP protocol standard.
 """
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -25,6 +26,7 @@ from .security import SecurityMiddleware
 from .tools import load_tools
 from .tracing import MlflowTracingMiddleware, setup_tracing
 from .utils import header_store
+from .warmup import warm_up
 
 mcp_server = FastMCP(name="custom-mcp-server")
 
@@ -102,13 +104,25 @@ async def serve_tools():
 
 # Create the final application by combining MCP routes with custom API routes
 # This is the application that uvicorn will serve
+@asynccontextmanager
+async def lifespan(app):
+    """Warm-up các bước gọi mạng dùng credential tĩnh TRƯỚC khi nhận request.
+
+    Fail-fast: warm-up lỗi thì dừng app (xem server/warmup.py). Sau đó mới chạy
+    lifespan của MCP app để có startup/shutdown đúng chuẩn.
+    """
+    warm_up()
+    async with mcp_app.lifespan(app):
+        yield
+
+
 combined_app = FastAPI(
     title="Combined MCP App",
     routes=[
         *mcp_app.routes,  # MCP protocol routes (tools, resources, etc.)
         *app.routes,  # Your custom API routes (if any)
     ],
-    lifespan=mcp_app.lifespan,  # Use MCP's lifespan for proper startup/shutdown
+    lifespan=lifespan,  # warm-up rồi tới lifespan của MCP app
     # Swagger UI and ReDoc pages rely on inline scripts that the CSP blocks
     docs_url=None,
     redoc_url=None,
