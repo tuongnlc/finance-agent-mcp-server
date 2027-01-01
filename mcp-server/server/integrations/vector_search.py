@@ -99,6 +99,15 @@ class VectorSearchAdapter:
         )
         return _extract_rows(response, result_columns)
 
+    def warm_up(self) -> None:
+        """Nạp sẵn client + index để request đầu không phải chờ.
+
+        Gọi ``_get_index()`` ngay từ lúc khởi động để trả trước 2 network call
+        (OAuth service principal + control-plane ``get_index``) vốn đang dồn vào
+        request đầu tiên.
+        """
+        self._get_index()
+
     def _get_index(self) -> Any:
         """Trả về index, khởi tạo lazy một lần (thread-safe)."""
         with self._lock:
@@ -177,3 +186,8 @@ def search(
         num_results=num_results,
         columns=columns,
     )
+
+
+def warm_up() -> None:
+    """Nạp sẵn client + index qua adapter dùng chung (gọi lúc khởi động)."""
+    _default_adapter.warm_up()
