@@ -16,5 +16,5 @@ from server.integrations import vector_search
 
 def warm_up() -> None:
     """Nạp sẵn WorkspaceClient (authen service principal) + Vector Search."""
-    utils.get_workspace_client() # Warm up for business financial tool 
+    utils.get_workspace_client() # Warm up for business financial tool  and get news summaries tool
     vector_search.warm_up() # Warm up for business news tool

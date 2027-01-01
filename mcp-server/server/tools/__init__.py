@@ -17,6 +17,7 @@ Each tool should:
 from server.tools import (
     business_financial_v1,
     business_news_v1,
+    get_newspapers,
     health,
 )
 
@@ -43,6 +44,7 @@ def load_tools(mcp_server):
     health.register(mcp_server)
     business_financial_v1.register(mcp_server)
     business_news_v1.register(mcp_server)
+    get_newspapers.register(mcp_server)
 
     """
     TODO: Add more tools as necessary

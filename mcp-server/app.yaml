@@ -3,3 +3,5 @@ command: ["uv", "run", "custom-mcp-server"]
 env:
   - name: GCP_KEY
     valueFrom: gcp-key
+  - name: BACKEND_API_URL
+    value: https://finance-web-7474647713604067.aws.databricksapps.com
