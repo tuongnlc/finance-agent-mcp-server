@@ -1,50 +1,29 @@
-"""Client gọi tool tra cứu tin tức doanh nghiệp (business_news) qua MCP server.
+"""Client gọi tool tra cứu tóm tắt báo (get_newspapers) qua MCP server LOCAL.
 
-Không gọi trực tiếp Databricks Vector Search. Client này kết nối tới MCP server
-đã deploy trên Databricks Apps và dùng tool ``business_news`` của server đó:
-server tự lo phần sinh embedding + truy vấn Vector Search rồi trả về danh sách
-bài báo khớp nhất.
+Kết nối tới MCP server đang chạy ở local rồi gọi tool ``get_newspapers`` và in
+kết quả. Dùng để test nhanh tool mà không cần deploy.
 
-Dùng để test gọi MCP server (dùng cho node agent trong graph_v2).
+Chạy MCP server trước (từ thư mục ``mcp-server``):
+    uv run custom-mcp-server
 """
 
 from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import os
-from functools import lru_cache
 from typing import Any
 
-from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
-from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+from mcp.client.streamable_http import streamable_http_client
 
-# MCP server (Databricks Apps) chứa tool tra cứu tin tức doanh nghiệp.
-MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
+# MCP server local. Cổng 8000 đang bị backend API chiếm nên MCP chạy ở 8001.
+MCP_URL = "http://127.0.0.1:8001/mcp"
 
 # Tên tool trên MCP server.
-MCP_TOOL_NAME = "business_news"
+MCP_TOOL_NAME = "get_newspapers"
 
-# Số bài báo mặc định trả về.
-DEFAULT_NUM_RESULTS = 5
-
-
-@lru_cache(maxsize=1)
-def _get_workspace_client() -> WorkspaceClient:
-    """WorkspaceClient dùng chung để tạo header xác thực cho MCP (OAuth).
-
-    - Trên Databricks Apps: dùng OAuth M2M; SDK tự đọc DATABRICKS_HOST/
-      DATABRICKS_CLIENT_ID/DATABRICKS_CLIENT_SECRET (được inject sẵn).
-    - Chạy local: nếu thiếu client id/secret thì fallback về auth mặc định của
-      Databricks CLI (OAuth U2M sau khi ``databricks auth login``), vì MCP trên
-      Databricks Apps yêu cầu OAuth (PAT không dùng được).
-    """
-    if os.environ.get("DATABRICKS_CLIENT_ID") and os.environ.get(
-        "DATABRICKS_CLIENT_SECRET"
-    ):
-        return WorkspaceClient(auth_type="oauth-m2m")
-    return WorkspaceClient()
+# Số bản ghi mặc định trả về.
+DEFAULT_LIMIT = 50
 
 
 def _extract_text(result: Any) -> str:
@@ -54,19 +33,17 @@ def _extract_text(result: Any) -> str:
     )
 
 
-async def _call_mcp_tool(question: str, num_results: int = DEFAULT_NUM_RESULTS) -> str:
-    """Gọi tool ``business_news`` trên MCP server (xác thực OAuth M2M).
-
-    ``num_results`` quyết định số bài báo trả về.
-    """
-    headers = _get_workspace_client().config.authenticate()
-    http_client = create_mcp_http_client(headers=headers)
-
-    arguments: dict[str, Any] = {"question": question, "num_results": num_results}
-
-    async with http_client, streamable_http_client(
-        MCP_URL, http_client=http_client
-    ) as (read, write):
+async def _call_mcp_tool(
+    date_from: str, date_to: str, limit: int = DEFAULT_LIMIT
+) -> str:
+    """Gọi tool ``get_newspapers`` trên MCP server local."""
+    arguments: dict[str, Any] = {
+        "date_from": date_from,
+        "date_to": date_to,
+        "limit": limit,
+    }
+    # Local không cần xác thực; streamable_http_client tự tạo HTTP client mặc định.
+    async with streamable_http_client(MCP_URL) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
             result = await session.call_tool(MCP_TOOL_NAME, arguments=arguments)
@@ -91,19 +68,16 @@ def _run_sync(coro: Any) -> str:
         return pool.submit(asyncio.run, coro).result()
 
 
-def business_news(question: str, num_results: int = DEFAULT_NUM_RESULTS) -> str:
-    """Tra cứu tin tức liên quan tới một doanh nghiệp / mã cổ phiếu.
-
-    Dùng khi người dùng hỏi tin tức, sự kiện, bài báo về một doanh nghiệp cụ
-    thể. Trả về danh sách bài báo khớp nhất kèm các thực thể được nhắc tới.
+def get_newspapers(date_from: str, date_to: str, limit: int = DEFAULT_LIMIT) -> str:
+    """Lấy tóm tắt báo trong khoảng ngày qua MCP server local.
 
     Args:
-        question: Câu hỏi/nội dung cần tìm tin tức.
-        num_results: Số bài báo trả về (mặc định 5).
+        date_from: Ngày bắt đầu (YYYY-MM-DD).
+        date_to: Ngày kết thúc (YYYY-MM-DD).
+        limit: Số bản ghi tối đa trả về (mặc định 50).
     """
-    return _run_sync(_call_mcp_tool(question, num_results=num_results))
+    return _run_sync(_call_mcp_tool(date_from, date_to, limit=limit))
 
 
 if __name__ == "__main__":
-    result = business_news("tin tức về dầu khí và dự án Qatar 10 tỷ USD")
-    print(result)
+    print(get_newspapers("2026-12-30", "2026-12-30"))
